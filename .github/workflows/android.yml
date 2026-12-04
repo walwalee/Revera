@@ -33,6 +33,9 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v6
 
+      - name: Make gradlew executable
+        run: chmod +x gradlew
+
       # Unit tests of every module that has them: the Android modules (app, host-android) run
       # testDebugUnitTest, the JVM modules (extensions, api-spotify, host-cdp) run test.
       # The live tests in host-cdp skip themselves without a browser to drive.
