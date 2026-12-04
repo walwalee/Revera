@@ -3268,6 +3268,21 @@ object SongPlayer {
             // A negative volume is a device with a fixed one (Web Player: disable_volume): not 0 %.
             // Nor the 0 of a device muted for an ad (RemoteAdMute): the bar keeps the user's level.
             active?.volume?.takeIf { it >= 0 }?.let { if (SystemClock.elapsedRealtime() > volumeHoldUntil && !com.music.spotui.connect.RemoteAdMute.muting) { _remoteVolume.intValue = (it * 100).toInt().coerceIn(0, 100); remoteVolumeOf = active.id } }
+            // The device gave no volume of its own (the soundbar case): the bar's first 100 % is nobody's
+            // level, and a volume key or the system slider would step from it. Start such a device from a
+            // quiet level instead of full, and keep it unknown (remoteVolumeOf stays) so that nothing
+            // restores this guess later. A device with a fixed volume (negative) is left alone.
+            if (active != null && !active.local) {
+                if (volumeLoggedFor != active.id) {
+                    volumeLoggedFor = active.id
+                    AppLog.d("connect: ${active.name} (${active.type}) reports volume ${active.volume}")
+                }
+                if (active.volume == null && remoteVolumeOf != active.id && !com.music.spotui.connect.RemoteAdMute.muting &&
+                    SystemClock.elapsedRealtime() > volumeHoldUntil) {
+                    _remoteVolume.intValue = UNKNOWN_DEVICE_VOLUME
+                    AppLog.d("connect: ${active.name} gave no volume, the bar starts at $UNKNOWN_DEVICE_VOLUME %")
+                }
+            }
             PlaybackService.setPlaybackDevice(_activeDevice.value != null, remoteVolume)
             // A device took playback without being picked here: on the next track change bring it
             // back instead of leaving the screen on the last song (reported repeatedly with a
@@ -3476,6 +3491,10 @@ object SongPlayer {
      * null: the first 100 %, never any device's.
      */
     @Volatile private var remoteVolumeOf: String? = null
+    /** The device whose reported volume was last written to the log (once per device). */
+    @Volatile private var volumeLoggedFor: String? = null
+    /** The bar's level (0..100) for a Connect device that reports no volume: quiet, never full (#159). */
+    private const val UNKNOWN_DEVICE_VOLUME = 5
 
     /** [remoteVolume] when it is [deviceId]'s own level, else null (RemoteAdMute never restores a guess). */
     fun knownRemoteVolume(deviceId: String): Int? = remoteVolume.takeIf { remoteVolumeOf == deviceId }
